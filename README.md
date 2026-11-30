@@ -52,6 +52,20 @@ Firefox est déconseillé : l'export de la version définitive ne fonctionne qu'
 
 Le contenu ne vit que dans votre navigateur. Si vous videz ses données, il disparaît. **Téléchargez régulièrement chaque page** (💾) ou faites un export définitif (📦), et gardez ces fichiers en lieu sûr.
 
+## Mettre à jour son portfolio avec une nouvelle version du modèle
+
+Votre contenu est dans le navigateur, pas dans les fichiers : remplacer le code ne l'efface pas.
+
+1. **Sauvegardez d'abord** : « 💾 Télécharger cette page » sur chaque page, ou un export définitif (📦).
+2. Copiez dans votre dossier perso les fichiers de code de la nouvelle version : les `.html`, `edit.js` et `style.css`.
+3. Rechargez les pages avec **Ctrl+F5**, pour ne pas garder l'ancienne version en cache.
+
+Ce qui est pris en compte :
+
+- ✅ Le code (`edit.js`, scripts du radar et de la notation), le style (`style.css`), le menu latéral et l'en-tête.
+- ⚠️ **Pas** les changements dans le contenu des pages (le bloc `<main>`) : nouvelles sections, textes modifiés, blocs ajoutés. Le navigateur affiche votre version sauvegardée de ce contenu à la place de celle du fichier. Ajoutez ces nouveautés à la main en mode édition.
+  - Exception : une nouvelle sous-compétence du référentiel est réinsérée automatiquement, à sa place.
+
 ## Confidentialité
 
 - Ne publiez **jamais** votre portfolio rempli sur un dépôt ou un site public : ni GitHub, ni GitHub Pages.
