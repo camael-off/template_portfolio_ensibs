@@ -466,6 +466,14 @@
 
       <div class="subcompetence-card">
         <div class="subcompetence-head">
+          <h4>Être capable d’être critique, de remettre en cause ses décisions et d’anticiper</h4>
+          <span class="level-badge"><select class="level-select" data-bc="bc01" id="rating-bc01-14" aria-label="Niveau atteint pour cette sous-compétence"><option value="0">Non évaluable</option><option value="1">Ne répond pas aux attentes</option><option value="2">Répond partiellement aux attentes</option><option value="3">Répond aux attentes</option></select></span>
+        </div>
+        <p class="fill-block">[À COMPLÉTER : bilan synthétique — liens vers les activités qui l'illustrent ci-dessous.]</p>
+      </div>
+
+      <div class="subcompetence-card">
+        <div class="subcompetence-head">
           <h4>Savoir actualiser ses connaissances et partager ses acquis</h4>
           <span class="level-badge"><select class="level-select" data-bc="bc01" id="rating-bc01-1" aria-label="Niveau atteint pour cette sous-compétence"><option value="0">Non évaluable</option><option value="1">Ne répond pas aux attentes</option><option value="2">Répond partiellement aux attentes</option><option value="3">Répond aux attentes</option></select></span>
         </div>
@@ -1190,7 +1198,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Restaure les notes précédemment saisies sur cet appareil/navigateur.
   const savedRatings = loadRatings();
   document.querySelectorAll('.level-select').forEach(sel => {
-    if (savedRatings[sel.id] !== undefined) {
+    if (savedRatings[sel.id] !== undefined && !sel.disabled) { // disabled = version définitive, niveaux figés
       sel.value = savedRatings[sel.id];
     }
     sel.addEventListener('change', () => {

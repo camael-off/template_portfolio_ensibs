@@ -40,8 +40,28 @@
   function restoreContent() {
     try {
       var saved = localStorage.getItem(storageKey());
-      if (saved) main.innerHTML = saved;
+      if (!saved) return;
+      var fileCards = main.querySelectorAll(".subcompetence-card");
+      main.innerHTML = saved;
+      addMissingSubcompetences(main, fileCards);
     } catch (e) { /* localStorage indisponible : on garde le contenu du fichier */ }
+  }
+
+  // Une sous-compétence ajoutée au fichier après coup (ex. BC01 « être
+  // critique ») n'existe pas dans le contenu déjà sauvegardé : on la
+  // réinsère à la même place, après la carte qui la précède dans le fichier.
+  function addMissingSubcompetences(root, fileCards) {
+    var prevId = null;
+    Array.prototype.forEach.call(fileCards, function (card) {
+      var sel = card.querySelector("select.level-select");
+      if (!sel) return;
+      if (!root.querySelector("#" + sel.id)) {
+        var prev = prevId && root.querySelector("#" + prevId);
+        var prevCard = prev && prev.closest(".subcompetence-card");
+        if (prevCard) prevCard.after(card);
+      }
+      prevId = sel.id;
+    });
   }
   restoreContent();
 
@@ -478,6 +498,152 @@
     showToast("Fichier téléchargé : " + currentFile);
   }
 
+  // ---- Export « version définitive » de TOUT le portfolio ----
+  // Écrit dans un nouveau dossier (portfolio-definitif-AAAA-MM-JJ) toutes les
+  // pages des onglets + index.html, avec le contenu sauvegardé dans ce
+  // navigateur, les niveaux figés dans le HTML (lisibles partout) et sans
+  // aucun outil d'édition (edit.js, mode d'emploi, compteurs, placeholders).
+  // shortcut: API File System Access, donc Chrome/Edge uniquement.
+  var FINAL_ONLY_REMOVE = ".app-injected, .resize-handle, details.howto, .stat-callout, .completion-count, script[src='edit.js']";
+  var RATING_SCORES = { "1": 0, "2": 1, "3": 2 }; // même barème que les pages annee-X ("0" = non évaluable)
+
+  function pageKey(file) { return file.replace(".html", "").replace("-", ""); } // annee-5.html -> annee5
+
+  function readStored(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  async function readSource(name, dir) {
+    try {
+      var res = await fetch(name);
+      if (res.ok) return await res.text();
+    } catch (e) { /* file:// : fetch interdit, on lit dans le dossier choisi */ }
+    return (await (await dir.getFileHandle(name)).getFile()).text();
+  }
+
+  function freezePage(name, source, averages, dateLabel) {
+    var doc = new DOMParser().parseFromString(source, "text/html");
+
+    var docMain = doc.getElementById("main-content");
+    var saved = readStored("eportfolio-content-" + name.replace(/\.html$/, ""));
+    if (docMain && saved) {
+      var fileCards = docMain.querySelectorAll(".subcompetence-card");
+      docMain.innerHTML = saved;
+      addMissingSubcompetences(docMain, fileCards);
+    }
+
+    // Après la restauration : le contenu sauvegardé contient aussi des commentaires (DUPLIQUER).
+    var walker = doc.createTreeWalker(doc, NodeFilter.SHOW_COMMENT);
+    var comments = [];
+    while (walker.nextNode()) comments.push(walker.currentNode);
+    comments.forEach(function (c) { c.remove(); });
+
+    var tabs = doc.querySelector(".year-tabs");
+    var savedTabs = readStored(YEAR_TABS_KEY);
+    if (tabs && savedTabs) tabs.innerHTML = savedTabs;
+    if (tabs) {
+      tabs.querySelectorAll("a").forEach(function (a) {
+        var isActive = a.getAttribute("href") === name;
+        a.classList.toggle("active", isActive);
+        if (isActive) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+    }
+
+    var logo = doc.querySelector(".brand-logo");
+    var savedLogo = readStored(BRAND_LOGO_KEY);
+    if (logo && savedLogo) logo.innerHTML = '<img src="' + savedLogo + '" alt="Logo entreprise">';
+    else if (logo) logo.remove();
+
+    doc.querySelectorAll(FINAL_ONLY_REMOVE).forEach(function (el) { el.remove(); });
+    doc.querySelectorAll("[contenteditable]").forEach(function (el) { el.removeAttribute("contenteditable"); });
+    doc.querySelectorAll(".dup-deletable").forEach(function (el) { el.classList.remove("dup-deletable"); });
+    doc.body.classList.remove("is-editing");
+
+    var footer = doc.querySelector(".sidebar-footer");
+    if (footer) footer.textContent = "Version définitive — exportée le " + dateLabel;
+
+    var fills = doc.querySelectorAll(".fill, .fill-block");
+    var remaining = fills.length;
+    fills.forEach(function (el) { el.classList.remove("fill", "fill-block"); });
+
+    if (/^annee-/.test(name)) {
+      var ratings = {};
+      try { ratings = JSON.parse(readStored("eportfolio-ratings-" + pageKey(name))) || {}; } catch (e) {}
+      doc.querySelectorAll("select.level-select").forEach(function (sel) {
+        var value = ratings[sel.id] || "0";
+        Array.prototype.forEach.call(sel.options, function (o) { o.toggleAttribute("selected", o.value === value); });
+        sel.setAttribute("disabled", "");
+      });
+      averages[pageKey(name)] = ["bc01", "bc02", "bc03", "bc04", "bc05"].map(function (bc) {
+        var scores = Array.prototype.map.call(doc.querySelectorAll('select.level-select[data-bc="' + bc + '"]'), function (sel) {
+          return RATING_SCORES[ratings[sel.id]];
+        }).filter(function (s) { return s !== undefined; });
+        return scores.length ? scores.reduce(function (a, b) { return a + b; }, 0) / scores.length : 0;
+      });
+    } else if (name === "index.html") {
+      var script = doc.createElement("script");
+      script.textContent = "window.PORTFOLIO_EXPORT_AVERAGES = " + JSON.stringify(averages) + ";";
+      doc.head.appendChild(script);
+    }
+
+    return { html: "<!DOCTYPE html>\n" + doc.documentElement.outerHTML, remaining: remaining };
+  }
+
+  async function writeFile(dir, name, data) {
+    var handle = await dir.getFileHandle(name, { create: true });
+    var writable = await handle.createWritable();
+    await writable.write(data);
+    await writable.close();
+  }
+
+  async function exportFinal() {
+    if (!window.showDirectoryPicker) {
+      alert("L'export de la version définitive nécessite Chrome ou Edge (accès aux dossiers locaux).");
+      return;
+    }
+    alert("Sélectionnez le dossier du portfolio (celui qui contient index.html).\n" +
+          "Un sous-dossier « portfolio-definitif-<date> » y sera créé avec toutes les pages.");
+    var root;
+    try {
+      root = await window.showDirectoryPicker({ id: "eportfolio", mode: "readwrite" });
+    } catch (e) { return; } // sélection annulée
+
+    try {
+      var now = new Date();
+      var pageNames = [];
+      if (yearTabs) {
+        yearTabs.querySelectorAll("a[href^='annee-']").forEach(function (a) { pageNames.push(a.getAttribute("href")); });
+      }
+      pageNames.push("index.html"); // en dernier : reçoit les moyennes des années
+
+      var averages = {};
+      var pages = [];
+      var remaining = 0;
+      for (var i = 0; i < pageNames.length; i++) {
+        var page = freezePage(pageNames[i], await readSource(pageNames[i], root), averages, now.toLocaleDateString("fr-FR"));
+        remaining += page.remaining;
+        pages.push([pageNames[i], page.html]);
+      }
+
+      if (remaining > 0 && !confirm(remaining + " élément(s) « à compléter » restent dans le portfolio et " +
+          "apparaîtront tels quels dans la version définitive. Exporter quand même ?")) return;
+
+      var folder = "portfolio-definitif-" + now.toISOString().slice(0, 10);
+      var out = await root.getDirectoryHandle(folder, { create: true });
+      for (var j = 0; j < pages.length; j++) await writeFile(out, pages[j][0], pages[j][1]);
+      await writeFile(out, "style.css", await (await root.getFileHandle("style.css")).getFile());
+      var images = await root.getDirectoryHandle("images");
+      var outImages = await out.getDirectoryHandle("images", { create: true });
+      for await (var entry of images.values()) {
+        if (entry.kind === "file") await writeFile(outImages, entry.name, await entry.getFile());
+      }
+      alert("Export terminé : dossier « " + folder + " » créé dans « " + root.name + " ».");
+    } catch (e) {
+      alert("Échec de l'export : " + e.message + "\nVérifiez que le dossier choisi contient index.html, les pages annee-X.html, style.css et images/.");
+    }
+  }
+  window.freezePortfolioPage = freezePage; // exposé pour test
+
   // ---- Petit message de confirmation, pour les actions qui n'ont pas
   // d'autre retour visuel (export/import/reset) ----
   var toastEl = null;
@@ -667,6 +833,13 @@
     exportBtn.title = "Enregistre uniquement cette page (avec vos modifications) dans un fichier .html. Ne télécharge pas les autres années : répétez l'opération sur chaque page.";
     exportBtn.addEventListener("click", exportPage);
 
+    var finalBtn = document.createElement("button");
+    finalBtn.type = "button";
+    finalBtn.className = "edit-export-btn edit-final-btn";
+    finalBtn.textContent = "📦 Exporter le portfolio (version définitive)";
+    finalBtn.title = "Crée un dossier avec TOUTES les pages, niveaux figés et sans aucun outil d'édition : la version à remettre au jury.";
+    finalBtn.addEventListener("click", exportFinal);
+
     var importBtn = document.createElement("button");
     importBtn.type = "button";
     importBtn.className = "edit-import-btn";
@@ -683,6 +856,7 @@
 
     bar.appendChild(toggleBtn);
     bar.appendChild(exportBtn);
+    bar.appendChild(finalBtn);
     bar.appendChild(importBtn);
     bar.appendChild(resetBtn);
     document.body.appendChild(bar);

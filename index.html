@@ -333,6 +333,8 @@ document.addEventListener('DOMContentLoaded', () => {
   );
 
   function loadYearValues(y) {
+    // Version définitive : moyennes figées dans la page (cf. exportFinal dans edit.js).
+    if (window.PORTFOLIO_EXPORT_AVERAGES) return window.PORTFOLIO_EXPORT_AVERAGES[y.storageKey.replace('eportfolio-bc-averages-', '')] || null;
     try {
       const raw = localStorage.getItem(y.storageKey);
       if (!raw) return null;

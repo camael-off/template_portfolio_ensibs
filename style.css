@@ -999,3 +999,6 @@ body.is-editing .year-tab-del { display: inline-flex; align-items: center; justi
   cursor: pointer;
 }
 body.is-editing .year-tab-add { display: inline-block; }
+
+/* Version définitive (export) : niveaux figés, select désactivé affiché comme un badge */
+.level-select:disabled { opacity: 1; cursor: default; appearance: none; -webkit-appearance: none; }
